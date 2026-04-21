@@ -1,28 +1,14 @@
 [
   {
     "id": 1,
-    "name": "vividh",
-    "text": "(image)",
-    "image_id": 1,
-    "metrics": {
-      "compression_ratio": 91.2,
-      "visual_loss": 1.17,
-      "psnr": 47.11,
-      "ssim": 0.9883,
-      "original_size": 24128644,
-      "compressed_size": 2135224
-    }
-  },
-  {
-    "id": 2,
-    "name": "Anonymous",
-    "text": "(audio)",
-    "audio_id": 2,
+    "name": "VIVIDH",
+    "text": "audio_1",
+    "audio_id": 1,
     "audio_metrics": {
-      "compression_ratio": 0.0,
-      "snr": 100.0,
-      "original_size": 4801559,
-      "compressed_size": 4801559
+      "compression_ratio": 81.8,
+      "snr": 25.97,
+      "original_size": 5292110,
+      "compressed_size": 960932
     }
   }
 ]

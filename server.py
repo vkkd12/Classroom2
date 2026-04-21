@@ -1,14 +1,18 @@
+import os
+
+FFMPEG_PATH = r"C:\Users\kqnau\AppData\Local\Microsoft\WinGet\Packages\Gyan.FFmpeg_Microsoft.Winget.Source_8wekyb3d8bbwe\ffmpeg-8.1-full_build\bin"
+if FFMPEG_PATH not in os.environ.get("PATH", ""):
+    os.environ["PATH"] = FFMPEG_PATH + os.pathsep + os.environ.get("PATH", "")
+
 import json
 import socket
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
-import os
 from PIL import Image
 from io import BytesIO
 import numpy as np
 from skimage.metrics import structural_similarity as ssim
-from scipy import signal
-from scipy.io import wavfile
+from pydub import AudioSegment
 import wave
 
 HOST = "0.0.0.0"
@@ -144,29 +148,9 @@ def calculate_image_loss(original_bytes, compressed_bytes):
 
 def compress_audio(audio_bytes, bitrate="128k"):
     try:
-        buffer = BytesIO(audio_bytes)
-        with wave.open(buffer, 'rb') as wav_file:
-            n_channels = wav_file.getnchannels()
-            sample_width = wav_file.getsampwidth()
-            frame_rate = wav_file.getframerate()
-            n_frames = wav_file.getnframes()
-            audio_data = wav_file.readframes(n_frames)
-        
-        audio_array = np.frombuffer(audio_data, dtype=np.int16)
-        if n_channels > 1:
-            audio_array = audio_array.reshape(-1, n_channels)
-        
-        downsample_factor = 2
-        compressed_audio = signal.decimate(audio_array, downsample_factor, axis=0)
-        compressed_audio = compressed_audio.astype(np.int16)
-        
+        audio = AudioSegment.from_file(BytesIO(audio_bytes))
         output = BytesIO()
-        with wave.open(output, 'wb') as wav_file:
-            wav_file.setnchannels(n_channels)
-            wav_file.setsampwidth(sample_width)
-            wav_file.setframerate(frame_rate // downsample_factor)
-            wav_file.writeframes(compressed_audio.tobytes())
-        
+        audio.export(output, format="mp3", bitrate=bitrate)
         output.seek(0)
         return output.getvalue()
     except Exception as e:
@@ -176,39 +160,24 @@ def compress_audio(audio_bytes, bitrate="128k"):
 
 def calculate_audio_loss(original_bytes, compressed_bytes):
     try:
-        orig_buffer = BytesIO(original_bytes)
-        comp_buffer = BytesIO(compressed_bytes)
-        
-        with wave.open(orig_buffer, 'rb') as wav_file:
-            orig_frame_rate = wav_file.getframerate()
-            orig_n_frames = wav_file.getnframes()
-            orig_audio = wav_file.readframes(orig_n_frames)
-        
-        with wave.open(comp_buffer, 'rb') as wav_file:
-            comp_frame_rate = wav_file.getframerate()
-            comp_n_frames = wav_file.getnframes()
-            comp_audio = wav_file.readframes(comp_n_frames)
-        
-        orig_array = np.frombuffer(orig_audio, dtype=np.int16).astype(np.float32)
-        comp_array = np.frombuffer(comp_audio, dtype=np.int16).astype(np.float32)
-        
-        if orig_frame_rate != comp_frame_rate:
-            ratio = orig_frame_rate / comp_frame_rate
-            if len(comp_array) < len(orig_array):
-                comp_array = np.repeat(comp_array, int(ratio))[:len(orig_array)]
-        
+        orig_audio = AudioSegment.from_file(BytesIO(original_bytes))
+        comp_audio = AudioSegment.from_file(BytesIO(compressed_bytes))
+
+        orig_array = np.array(orig_audio.get_array_of_samples(), dtype=np.float32)
+        comp_array = np.array(comp_audio.get_array_of_samples(), dtype=np.float32)
+
         if len(orig_array) != len(comp_array):
             min_len = min(len(orig_array), len(comp_array))
             orig_array = orig_array[:min_len]
             comp_array = comp_array[:min_len]
-        
+
         mse = np.mean((orig_array - comp_array) ** 2)
         if mse == 0:
             snr = 100.0
         else:
-            signal_power = np.mean(orig_array ** 2)
+            signal_power = np.mean(orig_array**2)
             snr = 10 * np.log10(signal_power / mse) if signal_power > 0 else 100.0
-        
+
         return {"snr": float(snr)}
     except Exception as e:
         print(f"Error calculating audio metrics: {e}")
@@ -224,7 +193,7 @@ def save_audio(audio_bytes, message_id):
             f.write(audio_bytes)
 
         compressed = compress_audio(audio_bytes, bitrate="128k")
-        compressed_path = os.path.join(IMAGES_DIR, f"audio_{message_id}_compressed.wav")
+        compressed_path = os.path.join(IMAGES_DIR, f"audio_{message_id}.mp3")
         with open(compressed_path, "wb") as f:
             f.write(compressed)
 
@@ -547,15 +516,15 @@ class ChatHandler(BaseHTTPRequestHandler):
         if parsed.path.startswith("/audio/"):
             audio_id = parsed.path.split("/")[-1]
             try:
-                audio_path = os.path.join(IMAGES_DIR, f"audio_{audio_id}_compressed.wav")
+                audio_path = os.path.join(IMAGES_DIR, f"audio_{audio_id}.mp3")
                 with open(audio_path, "rb") as f:
                     data = f.read()
                 self.send_response(200)
-                self.send_header("Content-Type", "audio/wav")
+                self.send_header("Content-Type", "audio/mpeg")
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header(
                     "Content-Disposition",
-                    f'attachment; filename="audio_{audio_id}_compressed.wav"',
+                    f'attachment; filename="audio_{audio_id}.mp3"',
                 )
                 self.end_headers()
                 self.wfile.write(data)
